@@ -1,6 +1,8 @@
 // EffectronClap.cpp
 // TB Effectron (the DeltaLab Effectron I, ADM 1020) as a CLAP plugin. clap-wrapper builds the VST3
 // and AU versions from this same code, so all three formats behave identically.
+// BYPASS is the plugin's own parameter (not flagged as the host's bypass), so it bypasses this
+// plugin only: it fades to the dry input over about 10 ms and presets leave it alone.
 //
 // Threads:
 //  - Audio thread: process() / flush(). Only these touch the DSP.
@@ -58,11 +60,11 @@ const clap_plugin_descriptor_t kDescriptor = {
 // Full names for hosts that show more than 8 characters, and a group per section.
 const char* const kLongNames[kNumParams] = {
     "Input Level", "Feedback", "Digital Delay Range", "Delay", "Width", "Speed", "Mix", "Repeat",
-    "Input", "Output"
+    "Input", "Output", "Bypass"
 };
 const char* const kModules[kNumParams] = {
     "Input", "Delay", "Digital Delay", "Modulator", "Modulator", "Modulator", "Output", "Delay",
-    "Plugin", "Plugin"
+    "Plugin", "Plugin", "Plugin"
 };
 
 const char* const kRangeNames[4] = { "Flange", "Double", "Sh Echo", "Lg Echo" };
@@ -70,7 +72,7 @@ const char* const kRangeNames[4] = { "Flange", "Double", "Sh Echo", "Lg Echo" };
 bool isStepped (int i)
 {
     const int k = kParamKind[i];
-    return k == kSwitch || k == kRangeSel;
+    return k == kSwitch || k == kRangeSel || k == kBypassSw;
 }
 
 double plainMax (int i) { return kParamKind[i] == kRangeSel ? 3.0 : 1.0; }
@@ -131,6 +133,7 @@ void formatValue (int i, float v, char* buf, size_t size, bool withUnit, int ran
         }
         case kMixPct:   std::snprintf (buf, size, withUnit ? "%.0f %% effect" : "%.0f", v * 100.0); break;
         case kSwitch:   std::snprintf (buf, size, "%s", isOn (v) ? "On" : "Off"); break;
+        case kBypassSw: std::snprintf (buf, size, "%s", isOn (v) ? "Bypass" : "In"); break;
         case kDb12:     std::snprintf (buf, size, withUnit ? "%+.1f dB" : "%+.1f", (v * 2.0 - 1.0) * kInputRangeDb); break;
         case kDb24:     std::snprintf (buf, size, withUnit ? "%+.1f dB" : "%+.1f", (v * 2.0 - 1.0) * kOutputRangeDb); break;
         default:        if (size) buf[0] = 0; break;
@@ -263,6 +266,7 @@ public:
         if (! presets.get (slot, v)) return false;
         for (int i = 0; i < kNumParams; ++i)
         {
+            if (i == kBypass) continue;     // a preset never bypasses the plugin
             guiBeginEdit (i);
             guiSetParam (i, v[i]);
             guiEndEdit (i);
@@ -370,6 +374,7 @@ private:
         for (int i = 0; i < kNumParams; ++i) s->applyToDsp (i);
         s->unit[0].prepare (s->sampleRate);
         s->unit[1].prepare (s->sampleRate);
+        s->prepareBypass();
         return true;
     }
     static void sDestroy (const clap_plugin_t* p) { delete self (p); }
@@ -382,6 +387,7 @@ private:
         s->sampleRate = sr;
         s->unit[0].prepare (sr);
         s->unit[1].prepare (sr);
+        s->prepareBypass();
         s->active = true;
         return true;
     }
@@ -442,6 +448,15 @@ private:
             }
             else
                 s->unit[1].process (s->inBuf[1], outR + done, (int) chunk);
+            // BYPASS: fade to the dry input (no latency, so the two line up), then pass it bit for bit.
+            // This plugin's own switch, not the host's bypass.
+            const float target = isOn (s->getParam (kBypass)) ? 1.0f : 0.0f;
+            if (target != s->byp || s->byp != 0.0f)
+            {
+                const float start = s->byp;
+                s->byp = s->applyBypass (outL + done, s->inBuf[0], chunk, start, target);
+                if (outR && outR != outL) s->applyBypass (outR + done, s->inBuf[1], chunk, start, target);
+            }
             done += chunk;
         }
         // No subnormal numbers leave the plugin, whatever the CPU
@@ -524,6 +539,14 @@ private:
         const int k = kParamKind[i];
         // skip leading spaces; words compare without case
         while (*text == ' ') ++text;
+        if (k == kBypassSw)
+        {
+            const char* onWords[] = { "on", "bypass", "bypassed", "1", "yes", nullptr };
+            const char* offWords[] = { "off", "in", "0", "no", nullptr };
+            for (int w = 0; onWords[w]; ++w)  if (! strcasecmp (text, onWords[w]))  { *out = 1.0; return true; }
+            for (int w = 0; offWords[w]; ++w) if (! strcasecmp (text, offWords[w])) { *out = 0.0; return true; }
+            return false;
+        }
         if (k == kSwitch)
         {
             const char* onWords[] = { "on", "in", "1", "yes", nullptr };
@@ -722,6 +745,24 @@ private:
     double sampleRate;
     enum { kScratch = 512 };
     Effectron unit[2];
+    float byp = 0.0f, bypK = 0.01f;        // BYPASS crossfade (1 = dry)
+    void prepareBypass()
+    {
+        bypK = (float) (1.0 - std::exp (-1.0 / (0.003 * sampleRate)));   // about 10 ms to settle
+        byp = isOn (getParam (kBypass)) ? 1.0f : 0.0f;
+    }
+    float applyBypass (float* out, const float* dry, uint32_t n, float start, float target) const
+    {
+        float b = start;
+        for (uint32_t i = 0; i < n; ++i)
+        {
+            b += (target - b) * bypK;
+            if (std::fabs (target - b) < 1e-5f) b = target;
+            if (b >= 1.0f) out[i] = dry[i];
+            else           out[i] += (dry[i] - out[i]) * b;
+        }
+        return b;
+    }
     float inBuf[2][kScratch];
     void* editor;
     bool guiCreated;

@@ -5,7 +5,9 @@
 // (INPUT LEVEL, FEEDBACK, the DIGITAL DELAY buttons as one four-way range,
 // the MODULATOR's DELAY / WIDTH / SPEED, OUTPUT MIX), then REPEAT (the infinite
 // repeat the unit takes from a rear footswitch, here on the face), then the
-// plugin-only controls in the editor's bottom strip.
+// plugin-only controls on the panel's lower part, then BYPASS (the user's
+// addition: this plugin only, not the host's bypass; presets leave it alone).
+// New parameters go on the end, so saved sessions and presets keep working.
 
 #ifndef TBEFFECTRON_PARAMS_H
 #define TBEFFECTRON_PARAMS_H
@@ -17,21 +19,22 @@ enum Param
 {
     // Front panel
     kLevel = 0, kFeedback, kRange, kDelay, kWidth, kSpeed, kMix, kRepeat,
-    // Plugin only (bottom strip of the editor)
+    // Plugin only (lower part of the panel)
     kInput, kOutput,
+    kBypass,
     kNumParams
 };
 
-enum Kind { kKnob, kBipolar, kRangeSel, kDelayMs, kPercent, kSpeedHz, kMixPct, kSwitch, kDb12, kDb24 };
+enum Kind { kKnob, kBipolar, kRangeSel, kDelayMs, kPercent, kSpeedHz, kMixPct, kSwitch, kDb12, kDb24, kBypassSw };
 
 const char* const kParamNames[kNumParams] = {
     "Level", "Feedback", "Range", "Delay", "Width", "Speed", "Mix", "Repeat",
-    "Input", "Output"
+    "Input", "Output", "Bypass"
 };
 
 const int kParamKind[kNumParams] = {
     kKnob, kBipolar, kRangeSel, kDelayMs, kPercent, kSpeedHz, kMixPct, kSwitch,
-    kDb12, kDb24
+    kDb12, kDb24, kBypassSw
 };
 
 const float kDefaults[kNumParams] = {
@@ -43,7 +46,8 @@ const float kDefaults[kNumParams] = {
     0.4f,       // SPEED 0.45 Hz
     0.5f,       // MIX at EQUAL
     0.0f,       // REPEAT off
-    0.5f, 0.5f
+    0.5f, 0.5f,
+    0.0f        // BYPASS off
 };
 
 const double kInputRangeDb  = 12.0;

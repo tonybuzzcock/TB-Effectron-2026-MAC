@@ -216,6 +216,14 @@ int main (int argc, char** argv)
         check (all, "all eight knobs turn, each on its own (DELAY ring and WIDTH cap apart)");
     }
 
+    // BYPASS button (this plugin only)
+    click (win, panel, NSMakePoint (252, 187));
+    check (val (p, pp, kBypass) == 1.0, "BYPASS button latches in");
+    pump (0.1);
+    renderPNG (panel, dir + "/panel_bypassed.png");
+    click (win, panel, NSMakePoint (252, 187));
+    check (val (p, pp, kBypass) == 0.0, "and out again");
+
     // DIGITAL DELAY buttons: each press toggles that button
     {
         setParam (p, pp, kRange, 2.0);                  // SH ECHO: left in
@@ -244,11 +252,11 @@ int main (int argc, char** argv)
     setParam (p, pp, kDelay, kDefaults[kDelay]);
 
     std::printf ("\nPresets\n");
-    #define SLOT(k) NSMakePoint (306.0 + (k) * 50.0 + 22.0, 187.5)
+    #define SLOT(k) NSMakePoint (370.0 + (k) * 50.0 + 22.0, 187.5)
     setParam (p, pp, kFeedback, 0.3);
     setParam (p, pp, kRepeat, 1.0);
     pump (0.1);
-    click (win, panel, NSMakePoint (260, 187));   // SAVE
+    click (win, panel, NSMakePoint (325, 187));   // SAVE
     click (win, panel, SLOT (2));                  // slot 3
     FILE* pf = std::fopen (presetFile.c_str(), "r");
     check (pf != nullptr, "SAVE then a slot writes the preset file");
@@ -284,16 +292,19 @@ int main (int argc, char** argv)
 
     setParam (p, pp, kFeedback, 0.9);
     setParam (p, pp, kRepeat, 0.0);
+    setParam (p, pp, kBypass, 1.0);
     OutEvents rec;
     click (win, panel, SLOT (2));
     processBlock (p, rec);
     check (std::fabs (val (p, pp, kFeedback) - 0.3) < 1e-5 && val (p, pp, kRepeat) == 1.0,
            "clicking the slot recalls the saved settings");
-    check (rec.values >= kNumParams, "recall tells the host about every parameter");
+    check (rec.values >= kNumParams - 1, "recall tells the host about every parameter");
+    check (val (p, pp, kBypass) == 1.0, "recalling a preset leaves BYPASS alone");
+    setParam (p, pp, kBypass, 0.0);
     renderPNG (panel, dir + "/panel_preset_loaded.png");
 
     // Clicking the readout renames the preset in use; Esc keeps the old name
-    click (win, panel, NSMakePoint (963, 187));
+    click (win, panel, NSMakePoint (995, 187));
     field = nil;
     for (NSView* sv in [panel subviews]) if ([sv isKindOfClass: [NSTextField class]]) field = (NSTextField*) sv;
     check (field != nil && [[field stringValue] isEqualToString: @"Big slow flange"], "clicking the readout opens the name to edit");

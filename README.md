@@ -39,6 +39,7 @@ plugins in your DAW.
 | Mix | SOURCE – EQUAL – EFFECT | 0 – 100 % effect |
 | Repeat | infinite repeat (rear footswitch on the unit); DELAY then changes the loop's pitch | On / Off |
 | Input, Output | *plugin only*: input and output trims | ±12 dB, ±24 dB |
+| Bypass | *plugin only*: red button beside OUTPUT; bypasses this plugin only (not the host's bypass), fading to the dry input over about 10 ms. Presets leave it alone | In / Bypass |
 
 **Presets**: SAVE, then a slot 1–8, then type a name and press Return (Esc skips the name).
 A slot shows its number and name in the readout; click the readout to rename the preset in use.

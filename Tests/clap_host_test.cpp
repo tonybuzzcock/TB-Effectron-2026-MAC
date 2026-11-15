@@ -141,9 +141,9 @@ int main (int argc, char** argv)
     using namespace tbeffectron;
     std::printf ("\nParameters\n");
     const clap_plugin_params_t* pp = (const clap_plugin_params_t*) p->get_extension (p, CLAP_EXT_PARAMS);
-    check (pp && pp->count (p) == kNumParams && kNumParams == 10, "10 parameters");
+    check (pp && pp->count (p) == kNumParams && kNumParams == 11, "11 parameters");
     const char* order[kNumParams] = { "Input Level", "Feedback", "Digital Delay Range", "Delay", "Width", "Speed",
-                                      "Mix", "Repeat", "Input", "Output" };
+                                      "Mix", "Repeat", "Input", "Output", "Bypass" };
     bool namesOk = true, defaultsOk = true;
     for (uint32_t i = 0; i < pp->count (p); ++i)
     {
@@ -251,6 +251,33 @@ int main (int argc, char** argv)
     run (p, l, r, l, r, 64);
     check (finite (l, 10.0f) && finite (r, 10.0f), "in-place buffers");
     for (int i = 0; i < sr; ++i) l[i] = r[i] = (float) (0.2 * std::sin (2.0 * 3.14159265358979 * 196.0 * i / sr));
+
+    std::printf ("\nBypass (this plugin only)\n");
+    {
+        clap_param_info_t bi; pp->get_info (p, kBypass, &bi);
+        check ((bi.flags & CLAP_PARAM_IS_STEPPED) && ! (bi.flags & CLAP_PARAM_IS_BYPASS), "Bypass is the plugin's own switch, not the host's bypass");
+        char bt[32]; double bv = -1;
+        pp->value_to_text (p, kBypass, 1.0, bt, sizeof (bt));
+        check (! std::strcmp (bt, "Bypass") && pp->text_to_value (p, kBypass, "In", &bv) && bv == 0.0, "Bypass reads Bypass / In");
+        InEvents on; on.add (kMix, 1.0); on.add (kBypass, 1.0);
+        std::vector<float> a (l), b (r), oa (sr), ob (sr);
+        run (p, a, b, oa, ob, 512, &on);
+        bool exact = true;
+        for (int i = sr / 4; i < sr; ++i) if (oa[i] != a[i] || ob[i] != b[i]) exact = false;
+        check (exact, "Bypass passes the input bit for bit");
+        std::vector<float> ia (l), ib2 (r);
+        run (p, ia, ib2, ia, ib2, 37);
+        bool exact2 = true;
+        for (int i = sr / 4; i < sr; ++i) if (ia[i] != l[i] || ib2[i] != r[i]) exact2 = false;
+        check (exact2, "and in place with odd block sizes");
+        InEvents off; off.add (kBypass, 0.0);
+        run (p, a, b, oa, ob, 512, &off);
+        double d = 0;
+        for (int i = sr / 4; i < sr; ++i) d += std::fabs (oa[i] - a[i]);
+        check (d > 1.0, "effect back in after Bypass");
+        InEvents back; back.add (kMix, kDefaults[kMix]);
+        run (p, a, b, oa, ob, 512, &back);
+    }
 
     std::printf ("\nMix at SOURCE, Repeat\n");
     {

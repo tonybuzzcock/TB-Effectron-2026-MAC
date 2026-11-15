@@ -8,7 +8,8 @@
 // LED, the MODULATOR outline. The DeltaLab badge is left off; REPEAT (the
 // rear footswitch's infinite repeat) sits in its place as a third red push
 // button, and the user's TB electronic logo, red and black, is at the right-
-// hand end. Every push button lights up when it is in. The face is one
+// hand end. BYPASS (the user's addition, beside OUTPUT) bypasses this plugin
+// only, never the host. Every push button lights up when it is in. The face is one
 // panel: the plugin controls (Input, Output, red preset buttons, readout)
 // sit along its lower part. Square corners throughout.
 //
@@ -65,6 +66,7 @@ const Ctl kCtls[] = {
     // Plugin strip
     { kInput,    kCtlSmallKnob,     80, 186, kKnobR, 0, "INPUT",  "-12", "+12" },
     { kOutput,   kCtlSmallKnob,    172, 186, kKnobR, 0, "OUTPUT", "-24", "+24" },
+    { kBypass,   kCtlPushButton,   252, 187, kButtonHalfW, 0, "BYPASS", 0, 0 },   // this plugin only, not the host's
 };
 const int kNumCtls = (int) (sizeof (kCtls) / sizeof (kCtls[0]));
 
@@ -73,9 +75,9 @@ const NSRect kLogoBox = { { 1108.0, 28.0 }, { 104.0, 58.0 } };
 
 // Strip: preset section, then the readout
 const CGFloat kStripLabelY = 146.0;
-const NSRect kSaveRect = { { 226.0, 168.0 }, { 69.0, 39.0 } };
-const CGFloat kSlotX0 = 306.0, kSlotPitch = 50.0, kSlotW = 44.0, kSlotY = 168.0, kSlotH = 39.0;
-const NSRect kReadoutRect = { { 716.0, 168.0 }, { 495.0, 39.0 } };   // level with the preset keys
+const NSRect kSaveRect = { { 290.0, 168.0 }, { 69.0, 39.0 } };
+const CGFloat kSlotX0 = 370.0, kSlotPitch = 50.0, kSlotW = 44.0, kSlotY = 168.0, kSlotH = 39.0;
+const NSRect kReadoutRect = { { 780.0, 168.0 }, { 431.0, 39.0 } };   // level with the preset keys
 
 inline NSRect slotRect (int k) { return NSMakeRect (kSlotX0 + k * kSlotPitch, kSlotY, kSlotW, kSlotH); }
 
@@ -470,6 +472,8 @@ void endLabel (const char* s, CGFloat cx, CGFloat cy, bool left)
 
     // REPEAT (the rear footswitch's infinite repeat, on the face here)
     drawText ("REPEAT", boldFont (8.5), white, 72, 50, 0.3);
+    // BYPASS (the user's addition, beside OUTPUT): bypasses this plugin only
+    drawText ("BYPASS", boldFont (12.0), white, 252, kStripLabelY, 0.6);
 
     // The TB electronic logo, red and black, at the right-hand end; the model number under it
     tblogo::drawTBLogo (kLogoBox);
@@ -731,6 +735,8 @@ void endLabel (const char* s, CGFloat cx, CGFloat cy, bool left)
         else if (kind == kDelayMs && std::strncmp (disp, "Env", 3) != 0) unit = " ms";
         if (kind == kDelayMs && std::strncmp (disp, "Env", 3) == 0)
             std::snprintf (text, sizeof (text), "DELAY   ENVELOPE %s %%", disp + 4);
+        else if (kind == kBypassSw)
+            std::snprintf (text, sizeof (text), "%s", isOn (shown[kBypass]) ? "BYPASSED" : "EFFECT IN");
         else if (kind == kRangeSel)
         {
             static const char* const names[4] = { "FLANGE 4-16 ms", "DOUBLE 16-64 ms", "SH ECHO 64-256 ms", "LG ECHO 256-1024 ms" };
